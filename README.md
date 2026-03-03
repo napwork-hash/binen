@@ -43,7 +43,8 @@ Open:
 
 - `COINGLASS_API_KEY` (optional)
 - `PORT` (default `3000`)
-- `LOCAL_ONLY_API` (default `true`) - only allow API access from localhost IP
+- `API_IP_WHITELIST` (default `127.0.0.1`) - comma-separated allowed IPs for `/api`; use `*` or `all` to allow all IPs
+- `LOCAL_ONLY_API` (legacy fallback, default `true`) - used only when `API_IP_WHITELIST` is not set
 
 ## Main API
 
@@ -86,5 +87,5 @@ Default seeded admin account:
 - Password: `admin123`
 
 Security note:
-- API requests are restricted to local IP (`127.0.0.1` / `::1`) by default.
+- API requests are restricted to local IP by default. Configure `API_IP_WHITELIST` to allow specific IPs, or set `API_IP_WHITELIST=*` to allow all IPs.
 - Auth sessions are bound to login IP. Reusing token from another IP returns unauthorized.

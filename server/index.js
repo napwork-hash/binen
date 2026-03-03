@@ -46,6 +46,7 @@ const TRACKED_SYMBOLS = ["INIT", "PEPE", "BTC", "ETH", "SOL", "DOGE", "XRP", "BN
 const DEFAULT_SYMBOL = "INIT";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 14;
 const LOCAL_ONLY_API = (process.env.LOCAL_ONLY_API || "true").toLowerCase() !== "false";
+const HAS_API_IP_WHITELIST = typeof process.env.API_IP_WHITELIST === "string" && process.env.API_IP_WHITELIST.trim() !== "";
 const MAKER_FEE_RATE = 0.0002;
 const TAKER_FEE_RATE = 0.0005;
 const CHART_INTERVALS_MS = {
@@ -75,15 +76,28 @@ function getClientIp(req) {
   return normalizeIp(candidate);
 }
 
-function isLocalIp(ip) {
-  const normalized = normalizeIp(ip);
-  return normalized === "127.0.0.1" || normalized === "::1";
+function parseApiIpWhitelist(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return new Set(["127.0.0.1"]);
+  const lower = value.toLowerCase();
+  if (value === "*" || lower === "all") return null;
+  const parsed = value
+    .split(",")
+    .map((ip) => normalizeIp(ip))
+    .filter(Boolean);
+  if (parsed.length === 0) return new Set(["127.0.0.1"]);
+  if (parsed.includes("*") || parsed.some((ip) => ip.toLowerCase() === "all")) return null;
+  return new Set(parsed);
 }
 
+const API_IP_WHITELIST = HAS_API_IP_WHITELIST
+  ? parseApiIpWhitelist(process.env.API_IP_WHITELIST)
+  : (LOCAL_ONLY_API ? new Set(["127.0.0.1"]) : null);
+
 app.use("/api", (req, res, next) => {
-  if (!LOCAL_ONLY_API) return next();
+  if (!API_IP_WHITELIST) return next();
   const ip = getClientIp(req);
-  if (!isLocalIp(ip)) {
+  if (!API_IP_WHITELIST.has(ip)) {
     return res.status(401).json({ ok: false, error: "not authorized from this ip" });
   }
   return next();
