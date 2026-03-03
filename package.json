@@ -1,0 +1,15 @@
+{
+  "name": "coinglass-futures-webapp",
+  "version": "1.0.0",
+  "description": "Binance-style futures trading page with Coinglass market data and SQLite storage",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.8.1",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}

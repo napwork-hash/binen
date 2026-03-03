@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Profile</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <section class="user-bar">
+        <div>Profile Settings</div>
+        <div class="row-end">
+          <a href="./index.html" class="link-btn">Back To Trade</a>
+          <button id="logoutBtn" class="danger-btn">Logout</button>
+        </div>
+      </section>
+
+      <section class="auth-card">
+        <h3>My Profile</h3>
+        <input id="profileEmail" type="email" placeholder="Email" />
+        <input id="profileName" type="text" placeholder="Name" />
+        <input id="profileUsername" type="text" placeholder="Username" />
+        <h3>Change Password</h3>
+        <input id="oldPassword" type="password" placeholder="Old Password" />
+        <input id="newPassword" type="password" placeholder="New Password" />
+        <button id="changePasswordBtn">Change Password</button>
+        <div class="row">
+          <button id="saveProfileBtn">Save Profile</button>
+          <button id="deleteAccountBtn" class="danger-btn">Delete Account</button>
+        </div>
+      </section>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="./profile.js"></script>
+  </body>
+</html>

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Dashboard</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <section class="user-bar">
+        <div>Admin Dashboard</div>
+        <div class="row-end">
+          <a href="./index.html" class="link-btn">Back To Trade</a>
+          <button id="logoutBtn" class="danger-btn">Logout</button>
+        </div>
+      </section>
+
+      <section class="orders-card">
+        <div class="card-title">Users Balance Management</div>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Username</th>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Balance</th>
+              <th>Add Balance</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="adminUsersBody"></tbody>
+        </table>
+      </section>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="./admin.js"></script>
+  </body>
+</html>

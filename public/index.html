@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Futures - Coinglass</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  </head>
+  <body>
+    <div class="app">
+      <section id="userBar" class="user-bar">
+        <div>Logged in as <b id="whoami">-</b></div>
+        <div class="row-end">
+          <a href="./admin.html" id="adminLink" class="link-btn hidden">Admin</a>
+          <a href="./profile.html" class="link-btn">Profile</a>
+          <button id="logoutBtn" class="danger-btn">Logout</button>
+        </div>
+      </section>
+
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="pair" id="pairLabel">INITUSDT Perpetual</div>
+          <div class="coin-menu">
+            <label for="symbolSelect">Coin</label>
+            <select id="symbolSelect"></select>
+          </div>
+        </div>
+        <div class="ticker">
+          <span id="lastPrice">-</span>
+          <span id="priceChange">-</span>
+          <span>Funding: <b id="fundingRate">-</b></span>
+          <span>OI: <b id="openInterest">-</b></span>
+          <span>24h Vol: <b id="volume24h">-</b></span>
+        </div>
+      </header>
+
+      <main class="grid">
+        <section class="chart-card">
+          <div class="chart-head">
+            <div class="card-title">Price Chart (Coinglass feed)</div>
+            <div class="chart-controls">
+              <label for="intervalSelect">Interval</label>
+              <select id="intervalSelect">
+                <option value="1m">1m</option>
+                <option value="5m">5m</option>
+                <option value="10m">10m</option>
+                <option value="15m">15m</option>
+                <option value="1h">1h</option>
+                <option value="4h">4h</option>
+                <option value="6h">6h</option>
+                <option value="12h">12h</option>
+              </select>
+              <div class="now-price-wrap">Now Price: <b id="chartNowPrice">-</b></div>
+            </div>
+          </div>
+          <canvas id="priceChart"></canvas>
+        </section>
+
+        <section class="trade-card">
+          <div class="card-title">Account</div>
+          <div class="preview account-box">
+            <div>Balance: <b id="accountBalance">-</b></div>
+            <div>Unrealized PnL: <b id="unrealizedPnl">-</b></div>
+            <div>Realized PnL: <b id="realizedPnl">-</b></div>
+            <div>Equity: <b id="equity">-</b></div>
+          </div>
+
+          <div class="card-title">Futures Order</div>
+          <form id="tradeForm">
+            <label for="amountUsdt">Amount (USDT Margin)</label>
+            <input id="amountUsdt" type="number" min="1" step="1" value="100" required />
+
+            <label for="leverage">Leverage (x)</label>
+            <input id="leverage" type="number" min="1" max="125" step="1" value="10" required />
+
+            <label>Mode</label>
+            <div class="row">
+              <label class="inline"><input type="radio" name="marginMode" value="isolated" checked /> Isolated</label>
+              <label class="inline"><input type="radio" name="marginMode" value="cross" /> Cross</label>
+            </div>
+
+            <div class="row action-buttons">
+              <button type="button" id="placeShortBtn" class="danger-btn">Place Short</button>
+              <button type="submit" id="placeBtn" class="success-btn">Place Long</button>
+            </div>
+          </form>
+        </section>
+      </main>
+
+      <section class="orders-card">
+        <div class="card-title">Orderbook + Limit Orders</div>
+        <div class="grid">
+          <div class="orders-card">
+            <div class="card-title">Orderbook (Top 15)</div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Bid Price</th>
+                  <th>Bid Qty</th>
+                  <th>Ask Price</th>
+                  <th>Ask Qty</th>
+                </tr>
+              </thead>
+              <tbody id="orderbookBody"></tbody>
+            </table>
+          </div>
+          <div class="orders-card">
+            <div class="card-title">Place Limit Order</div>
+            <form id="limitForm">
+              <label>Input Mode</label>
+              <div class="row">
+                <label class="inline"><input type="radio" name="inputMode" value="value" checked /> By Value (USDT)</label>
+                <label class="inline"><input type="radio" name="inputMode" value="coin" /> By Coin Qty</label>
+              </div>
+
+              <label for="limitAmount">Amount</label>
+              <input id="limitAmount" type="number" min="0.000001" step="0.000001" value="100" required />
+
+              <label for="limitPrice">Limit Price</label>
+              <input id="limitPrice" type="number" min="0.00000001" step="0.00000001" required />
+
+              <label for="limitLeverage">Leverage (x)</label>
+              <input id="limitLeverage" type="number" min="1" max="125" step="1" value="10" required />
+
+              <label>Mode</label>
+              <div class="row">
+                <label class="inline"><input type="radio" name="limitMarginMode" value="isolated" checked /> Isolated</label>
+                <label class="inline"><input type="radio" name="limitMarginMode" value="cross" /> Cross</label>
+              </div>
+
+              <div class="row action-buttons">
+                <button type="submit" id="placeLimitShortBtn" data-limit-side="sell" class="danger-btn">Place Limit Short</button>
+                <button type="submit" id="placeLimitLongBtn" data-limit-side="buy" class="success-btn">Place Limit Long</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <div class="card-title open-limit-title">My Open Limit Orders</div>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Side</th>
+              <th>Mode</th>
+              <th>Input</th>
+              <th>Amount</th>
+              <th>Limit Price</th>
+              <th>Qty</th>
+              <th>Reserved Margin</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="openLimitOrdersBody"></tbody>
+        </table>
+      </section>
+
+      <section class="orders-card">
+        <div class="section-head">
+          <div class="card-title">Open Trades (This Account)</div>
+          <button type="button" id="closeAllBtn" class="danger-btn hidden">Close All</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Coin</th>
+              <th>Side</th>
+              <th>Mode</th>
+              <th>Type</th>
+              <th>Amount</th>
+              <th>Lev</th>
+              <th>Total</th>
+              <th>Entry</th>
+              <th>Mark</th>
+              <th>Unrealized</th>
+              <th>ROI</th>
+              <th>Liquidation</th>
+              <th>Time</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="openTradesBody"></tbody>
+        </table>
+      </section>
+
+      <section class="orders-card">
+        <div class="card-title">Closed Trades (This Account)</div>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Coin</th>
+              <th>Side</th>
+              <th>Mode</th>
+              <th>Type</th>
+              <th>Margin</th>
+              <th>Lev</th>
+              <th>Total</th>
+              <th>Entry</th>
+              <th>Close</th>
+              <th>PnL</th>
+              <th>ROI</th>
+              <th>Fees</th>
+              <th>Opened</th>
+              <th>Closed</th>
+            </tr>
+          </thead>
+          <tbody id="closedTradesBody"></tbody>
+        </table>
+        <div class="pagination">
+          <button type="button" id="prevHistoryBtn">Prev</button>
+          <span id="historyPageInfo">Page 1 / 1</span>
+          <button type="button" id="nextHistoryBtn">Next</button>
+        </div>
+      </section>
+
+      <section class="orders-card">
+        <div class="card-title">Leaderboard Top 10 PnL Gainers</div>
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Username</th>
+              <th>Total Realized PnL</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboardBody"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
