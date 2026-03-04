@@ -45,6 +45,7 @@ const COINGLASS_URL = "https://fapi.coinglass.com/api/coin/v2/info?symbol=";
 const TRACKED_SYMBOLS = ["INIT", "PEPE", "BTC", "ETH", "SOL", "DOGE", "XRP", "BNB", "ADA", "AVAX"];
 const DEFAULT_SYMBOL = "INIT";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 14;
+const COINGLASS_CACHE_TTL_MS = 500;
 const LOCAL_ONLY_API = (process.env.LOCAL_ONLY_API || "true").toLowerCase() !== "false";
 const HAS_API_IP_WHITELIST = typeof process.env.API_IP_WHITELIST === "string" && process.env.API_IP_WHITELIST.trim() !== "";
 const MAKER_FEE_RATE = 0.0002;
@@ -59,6 +60,7 @@ const CHART_INTERVALS_MS = {
   "6h": 6 * 60 * 60 * 1000,
   "12h": 12 * 60 * 60 * 1000,
 };
+const coinglassMarketCache = new Map();
 
 app.use(express.json());
 app.use(express.static(path.join(process.cwd(), "public")));
@@ -172,7 +174,7 @@ function normalizeMarketPayload(raw, symbol) {
   return { symbol, price, fundingRate, openInterest, volume24h, change24h, raw: raw ?? null };
 }
 
-async function fetchCoinglassMarket(symbol) {
+async function fetchCoinglassMarketDirect(symbol) {
   const headers = { Accept: "application/json" };
   if (process.env.COINGLASS_API_KEY) headers.coinglassSecret = process.env.COINGLASS_API_KEY;
   const response = await fetch(`${COINGLASS_URL}${encodeURIComponent(symbol)}`, { headers });
@@ -181,6 +183,52 @@ async function fetchCoinglassMarket(symbol) {
     throw new Error(`Coinglass error ${response.status}: ${body}`);
   }
   return response.json();
+}
+
+async function fetchCoinglassMarket(symbol) {
+  const now = Date.now();
+  const cached = coinglassMarketCache.get(symbol);
+  if (cached?.data && cached.expiresAt > now) return cached.data;
+  if (cached?.inflight) return cached.inflight;
+
+  const inflight = (async () => {
+    try {
+      const raw = await fetchCoinglassMarketDirect(symbol);
+      coinglassMarketCache.set(symbol, {
+        data: raw,
+        expiresAt: Date.now() + COINGLASS_CACHE_TTL_MS,
+        inflight: null,
+      });
+      return raw;
+    } catch (err) {
+      const stale = coinglassMarketCache.get(symbol);
+      if (stale?.data) {
+        coinglassMarketCache.set(symbol, {
+          data: stale.data,
+          expiresAt: Date.now() + 100,
+          inflight: null,
+        });
+        return stale.data;
+      }
+      throw err;
+    } finally {
+      const current = coinglassMarketCache.get(symbol);
+      if (current?.inflight) {
+        coinglassMarketCache.set(symbol, {
+          data: current.data ?? null,
+          expiresAt: current.expiresAt ?? 0,
+          inflight: null,
+        });
+      }
+    }
+  })();
+
+  coinglassMarketCache.set(symbol, {
+    data: cached?.data ?? null,
+    expiresAt: cached?.expiresAt ?? 0,
+    inflight,
+  });
+  return inflight;
 }
 
 function hashPassword(password) {
