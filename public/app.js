@@ -11,6 +11,9 @@ const state = {
   user: null,
 };
 const $ = (id) => document.getElementById(id);
+const FAST_MARKET_REFRESH_MS = 500;
+const FULL_REFRESH_MS = 5000;
+let marketRefreshInFlight = false;
 
 function fmtNum(n, max = 6) {
   if (!Number.isFinite(n)) return "-";
@@ -475,5 +478,20 @@ async function boot() {
 
 boot().catch(showError);
 setInterval(() => {
+  if (marketRefreshInFlight) return;
+  marketRefreshInFlight = true;
+  loadMarket()
+    .then(() => {
+      if (state.market?.price && !$("limitPrice").value) {
+        $("limitPrice").value = state.market.price;
+      }
+    })
+    .catch(console.error)
+    .finally(() => {
+      marketRefreshInFlight = false;
+    });
+}, FAST_MARKET_REFRESH_MS);
+
+setInterval(() => {
   refreshAll().catch(console.error);
-}, 5000);
+}, FULL_REFRESH_MS);

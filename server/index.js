@@ -232,12 +232,45 @@ function calcPnl(side, qty, entryPrice, markPrice) {
   return side === "long" ? (markPrice - entryPrice) * qty : (entryPrice - markPrice) * qty;
 }
 
-function enrichOpenPositions(positions, markPriceMap) {
+function estimateCrossLiquidationPrice(position, totalCrossUnrealizedPnl, walletBalance, usedMargin, markPriceMap) {
+  if (!position || position.margin_mode !== "cross") return position?.liquidation_price;
+  if (!Number.isFinite(position.qty) || position.qty <= 0) return null;
+
+  const currentMark = markPriceMap[position.symbol] ?? position.entry_price;
+  const thisPositionUnrealized = calcPnl(position.side, position.qty, position.entry_price, currentMark);
+  const otherCrossUnrealizedPnl = totalCrossUnrealizedPnl - thisPositionUnrealized;
+  const requiredPnlForBalanceZero = usedMargin - walletBalance - otherCrossUnrealizedPnl;
+  const estPrice =
+    position.side === "long"
+      ? position.entry_price + (requiredPnlForBalanceZero / position.qty)
+      : position.entry_price - (requiredPnlForBalanceZero / position.qty);
+  if (!Number.isFinite(estPrice) || estPrice <= 0) return null;
+  return estPrice;
+}
+
+function enrichOpenPositions(positions, markPriceMap, marginState = null) {
+  let totalCrossUnrealizedPnl = 0;
+  if (marginState && Number.isFinite(marginState.crossUnrealizedPnl)) {
+    totalCrossUnrealizedPnl = marginState.crossUnrealizedPnl;
+  } else {
+    for (const p of positions) {
+      if (p.margin_mode !== "cross") continue;
+      const markPrice = markPriceMap[p.symbol] ?? p.entry_price;
+      totalCrossUnrealizedPnl += calcPnl(p.side, p.qty, p.entry_price, markPrice);
+    }
+  }
+
+  const walletBalance = Number.isFinite(marginState?.walletBalance) ? marginState.walletBalance : 0;
+  const usedMargin = Number.isFinite(marginState?.usedMargin)
+    ? marginState.usedMargin
+    : positions.reduce((sum, p) => sum + (p.initial_margin || 0), 0);
+
   return positions.map((p) => {
     const markPrice = markPriceMap[p.symbol] ?? p.entry_price;
     const unrealizedPnl = calcPnl(p.side, p.qty, p.entry_price, markPrice);
     const roiPct = p.initial_margin ? (unrealizedPnl / p.initial_margin) * 100 : 0;
-    return { ...p, mark_price: markPrice, unrealized_pnl: unrealizedPnl, roi_pct: roiPct };
+    const liquidationPrice = estimateCrossLiquidationPrice(p, totalCrossUnrealizedPnl, walletBalance, usedMargin, markPriceMap);
+    return { ...p, mark_price: markPrice, unrealized_pnl: unrealizedPnl, roi_pct: roiPct, liquidation_price: liquidationPrice };
   });
 }
 
@@ -296,6 +329,34 @@ function liquidateCrossPositions(userId, positions, markPriceMap) {
 
   updateBalance(userId, remainingWallet);
   return { liquidated: true, closedCount: crossPositions.length };
+}
+
+function liquidateIsolatedPositions(userId, positions, markPriceMap) {
+  const isolatedPositions = positions.filter((p) => p.margin_mode === "isolated");
+  if (isolatedPositions.length === 0) return { liquidated: false, closedCount: 0 };
+
+  const closedAt = Date.now();
+  let totalRealizedPnl = 0;
+  let closedCount = 0;
+
+  for (const position of isolatedPositions) {
+    const closePrice = markPriceMap[position.symbol] ?? position.entry_price;
+    const grossPnl = calcPnl(position.side, position.qty, position.entry_price, closePrice);
+    const roiPct = position.initial_margin ? (grossPnl / position.initial_margin) * 100 : 0;
+    if (roiPct > -100) continue;
+
+    const closeFee = Math.abs(position.qty * closePrice) * (position.fee_rate || 0.0005);
+    const totalFee = (position.open_fee || 0) + closeFee;
+    const computedRealizedPnl = grossPnl - totalFee;
+    const maxIsolatedLoss = -(position.initial_margin || 0);
+    const realizedPnl = Math.max(maxIsolatedLoss, computedRealizedPnl);
+    closePositionForUser(position.id, userId, closePrice, closeFee, realizedPnl, closedAt);
+    totalRealizedPnl += realizedPnl;
+    closedCount += 1;
+  }
+
+  if (closedCount > 0) addBalance(userId, totalRealizedPnl);
+  return { liquidated: closedCount > 0, closedCount };
 }
 
 async function openPositionFromOrder(order, executionPrice, executionType) {
@@ -728,9 +789,18 @@ app.get("/api/account", requireAuth, async (req, res) => {
   let uniqueSymbols = [...new Set(openRaw.map((p) => p.symbol))];
   let priceEntries = await Promise.all(uniqueSymbols.map(async (symbol) => [symbol, await resolveCurrentPrice(symbol)]));
   let markPriceMap = Object.fromEntries(priceEntries);
+
+  const isolatedLiquidation = liquidateIsolatedPositions(req.auth.user.id, openRaw, markPriceMap);
+  if (isolatedLiquidation.liquidated) {
+    openRaw = listOpenPositionsByUser(req.auth.user.id);
+    uniqueSymbols = [...new Set(openRaw.map((p) => p.symbol))];
+    priceEntries = await Promise.all(uniqueSymbols.map(async (symbol) => [symbol, await resolveCurrentPrice(symbol)]));
+    markPriceMap = Object.fromEntries(priceEntries);
+  }
+
   let marginState = await calcMarginState(req.auth.user.id, openRaw, markPriceMap);
   const hasOpenCross = openRaw.some((p) => p.margin_mode === "cross");
-  if (hasOpenCross && marginState.walletAfterCrossPnl <= 0) {
+  if (hasOpenCross && marginState.balance <= 0) {
     liquidateCrossPositions(req.auth.user.id, openRaw, markPriceMap);
     openRaw = listOpenPositionsByUser(req.auth.user.id);
     uniqueSymbols = [...new Set(openRaw.map((p) => p.symbol))];
@@ -741,7 +811,7 @@ app.get("/api/account", requireAuth, async (req, res) => {
 
   const openLimitOrders = listOpenLimitOrdersByUser(req.auth.user.id);
   const closed = listClosedPositionsByUser(req.auth.user.id, 200);
-  const open = enrichOpenPositions(openRaw, markPriceMap);
+  const open = enrichOpenPositions(openRaw, markPriceMap, marginState);
   const unrealizedPnl = open.reduce((sum, p) => sum + p.unrealized_pnl, 0);
   const realizedPnl = closed.reduce((sum, p) => sum + (p.realized_pnl || 0), 0);
   return res.json({
